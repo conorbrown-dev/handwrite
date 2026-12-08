@@ -1,0 +1,71 @@
+{
+  "name": "handwrite",
+  "displayName": "Handwrite: Docs Quick Reference",
+  "description": "Hotkey docs lookup with verbatim snippets and sources (no code generation, no autocomplete), plus a deterministic Big-O checker. Stay sharp by typing it yourself.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Education", "Other"],
+  "keywords": ["documentation", "reference", "big-o", "learning", "no-autocomplete"],
+  "main": "./src/extension.js",
+  "activationEvents": [],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "contributes": {
+    "commands": [
+      { "command": "handwrite.ask", "title": "Handwrite: Ask the Docs" },
+      { "command": "handwrite.checkComplexity", "title": "Handwrite: Check Complexity (Big-O)" },
+      { "command": "handwrite.clearCache", "title": "Handwrite: Clear Page Cache" },
+      { "command": "handwrite.setBraveKey", "title": "Handwrite: Set Brave Search API Key (optional)" },
+      { "command": "handwrite.setAnthropicKey", "title": "Handwrite: Set Anthropic API Key (optional librarian)" }
+    ],
+    "keybindings": [
+      { "command": "handwrite.ask", "key": "ctrl+alt+r", "mac": "cmd+alt+r", "when": "editorTextFocus" },
+      { "command": "handwrite.checkComplexity", "key": "ctrl+alt+o", "mac": "cmd+alt+o", "when": "editorTextFocus" }
+    ],
+    "configuration": {
+      "title": "Handwrite",
+      "properties": {
+        "handwrite.allowedDomains": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [
+            "learn.microsoft.com", "developer.mozilla.org", "docs.python.org", "www.postgresql.org", "dev.mysql.com",
+            "docs.oracle.com", "go.dev", "doc.rust-lang.org", "www.typescriptlang.org", "nodejs.org", "git-scm.com",
+            "docs.docker.com", "devblogs.microsoft.com", "martinfowler.com", "www.brentozar.com", "sqlperformance.com",
+            "realpython.com", "www.baeldung.com", "jvns.ca"
+          ],
+          "markdownDescription": "The only sites Handwrite will search, fetch or open. Subdomains are included. Add your trusted blogs here. An empty list restores the defaults."
+        },
+        "handwrite.sqlDialect": {
+          "type": "string",
+          "enum": ["tsql", "postgres", "mysql", "generic"],
+          "default": "tsql",
+          "description": "Dialect added to searches and used to prefer matching code blocks when the editor language is SQL."
+        },
+        "handwrite.maxAnswers": { "type": "number", "default": 3, "minimum": 1, "maximum": 8, "description": "Passages shown per lookup." },
+        "handwrite.maxPages": { "type": "number", "default": 4, "minimum": 1, "maximum": 8, "description": "Pages fetched and parsed per lookup." },
+        "handwrite.revealMode": {
+          "type": "boolean",
+          "default": false,
+          "description": "Blur code until you click reveal, so you can try recalling the syntax first."
+        },
+        "handwrite.allowCopy": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow selecting and copying code in the panel. Off by default so you type it yourself (a nudge, not a lock)."
+        },
+        "handwrite.librarian.provider": {
+          "type": "string",
+          "enum": ["none", "vscode-lm", "anthropic"],
+          "default": "none",
+          "markdownDescription": "Optional model that may only RANK passages already retrieved from your allowlist. It never writes code. `vscode-lm` uses a model from VS Code (for example Copilot); `anthropic` uses your key from **Handwrite: Set Anthropic API Key**. Your editor's code is never sent."
+        },
+        "handwrite.librarian.model": { "type": "string", "default": "claude-haiku-5-5", "description": "Model for the anthropic librarian provider." },
+        "handwrite.librarian.rewriteQuery": { "type": "boolean", "default": false, "description": "Let the librarian turn chatty questions into search keywords first." }
+      }
+    }
+  }
+}
