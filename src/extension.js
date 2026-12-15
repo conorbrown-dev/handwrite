@@ -17,7 +17,8 @@ const view = require('./view');
 const REF_DOMAINS = ['www.bigocheatsheet.com', 'wiki.python.org'];
 const ANNOTATION = /@complexity\s*[:=]?\s*(O\s*\([^)]*\)|constant|linear|linearithmic|quadratic|logarithmic|cubic|exponential)/i;
 
-let panel = null;
+let panel = null; // the complexity panel; reused for every check
+const searchPanels = new Map(); // one tab per search, keyed by the normalized question
 let cache = null;
 let last = null; // { kind: 'complexity', analysis, scope, uri, targetText }
 let decoration = null;
@@ -41,22 +42,61 @@ function getConfig() {
   };
 }
 
-function render(context, title, body) {
+function makePanel(context, title, viewColumn, onDispose) {
+  const p = vscode.window.createWebviewPanel(
+    'handwrite', title,
+    { viewColumn, preserveFocus: true }, // keep the cursor in your editor
+    { enableScripts: true, retainContextWhenHidden: true }
+  );
+  p.onDidDispose(onDispose, null, context.subscriptions);
+  p.webview.onDidReceiveMessage((m) => onMessage(context, m), null, context.subscriptions);
+  return p;
+}
+
+function paint(p, title, body) {
   const cfg = getConfig();
+  const nonce = crypto.randomBytes(16).toString('base64');
+  p.title = title;
+  p.webview.html = view.page(body, { nonce, noCopy: !cfg.allowCopy });
+}
+
+// New Handwrite tabs join the editor group that already holds Handwrite tabs, so searches stack up
+// side by side instead of opening a new split each time. With none open, go beside the editor.
+function handwriteColumn() {
+  const open = [...searchPanels.values()].map((e) => e.panel);
+  if (panel) open.push(panel);
+  const col = open.map((p) => p.viewColumn).find((c) => c !== undefined);
+  return col !== undefined ? col : vscode.ViewColumn.Beside;
+}
+
+// Complexity results reuse one panel.
+function render(context, title, body) {
   if (!panel) {
-    panel = vscode.window.createWebviewPanel(
-      'handwrite', title,
-      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, // keep the cursor in your editor
-      { enableScripts: true, retainContextWhenHidden: true }
-    );
-    panel.onDidDispose(() => { panel = null; }, null, context.subscriptions);
-    panel.webview.onDidReceiveMessage((m) => onMessage(context, m), null, context.subscriptions);
+    panel = makePanel(context, title, handwriteColumn(), () => { panel = null; });
   } else {
-    panel.title = title;
     panel.reveal(panel.viewColumn, true);
   }
-  const nonce = crypto.randomBytes(16).toString('base64');
-  panel.webview.html = view.page(body, { nonce, noCopy: !cfg.allowCopy });
+  paint(panel, title, body);
+}
+
+// Each search gets its own tab, named after the question. Asking the same question again
+// brings its tab back to the front and refreshes it instead of opening a duplicate.
+function searchTab(context, question) {
+  const key = view.searchKey(question);
+  let entry = searchPanels.get(key);
+  if (entry) {
+    entry.panel.reveal(entry.panel.viewColumn, true);
+  } else {
+    entry = { panel: null, disposed: false };
+    entry.panel = makePanel(context, view.tabTitle(question), handwriteColumn(), () => {
+      entry.disposed = true;
+      if (searchPanels.get(key) === entry) searchPanels.delete(key);
+    });
+    searchPanels.set(key, entry);
+  }
+  const title = view.tabTitle(question);
+  // The user may close the tab while the search is still running; then there is nothing to update.
+  return (body) => { if (!entry.disposed) paint(entry.panel, title, body); };
 }
 
 async function onMessage(context, msg) {
@@ -165,7 +205,8 @@ async function runReference(context, question, editor) {
   const cfg = getConfig();
   const languageId = editor ? editor.document.languageId : '';
   const ctx = { languageId, sqlDialect: cfg.sqlDialect, languageLabel: LANG_LABEL[languageId] || '' };
-  render(context, 'Handwrite: ' + question, view.renderMessage('Searching…', 'Looking in: ' + cfg.allowedDomains.slice(0, 6).join(', ') + '…'));
+  const show = searchTab(context, question);
+  show(view.renderMessage('Searching…', 'Looking in: ' + cfg.allowedDomains.slice(0, 6).join(', ') + '…'));
   try {
     const llm = await buildLlm(context, cfg);
     const braveKey = await context.secrets.get('handwrite.braveKey');
@@ -173,9 +214,9 @@ async function runReference(context, question, editor) {
       { location: vscode.ProgressLocation.Window, title: 'Handwrite: searching docs…' },
       () => lookup(question, ctx, { ...cfg, braveKey, rewriteQuery: cfg.librarian.rewriteQuery }, { llm, cache })
     );
-    render(context, 'Handwrite: ' + question, view.renderReference(result, { question, revealMode: cfg.revealMode }));
+    show(view.renderReference(result, { question, revealMode: cfg.revealMode }));
   } catch (e) {
-    render(context, 'Handwrite: ' + question, view.renderMessage('Lookup failed', String(e && e.message ? e.message : e)));
+    show(view.renderMessage('Lookup failed', String(e && e.message ? e.message : e)));
   }
 }
 

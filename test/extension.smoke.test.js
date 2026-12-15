@@ -42,11 +42,13 @@ const vscodeStub = {
     withProgress: async (_o, fn) => fn(),
     createTextEditorDecorationType: () => ({ dispose() {} }),
     showTextDocument: async (uri, opts) => { shown.push({ uri, opts }); },
-    createWebviewPanel: (_id, title) => {
+    createWebviewPanel: (_id, title, showOptions) => {
       const p = {
-        title, viewColumn: 2, reveal() {},
+        title, showOptions, viewColumn: 2, reveals: 0, disposed: false,
+        reveal() { p.reveals++; },
         webview: { html: '', onDidReceiveMessage: (fn) => { p.send = fn; return { dispose() {} }; } },
-        onDidDispose: () => ({ dispose() {} }),
+        onDidDispose: (fn) => { p.onDispose = fn; return { dispose() {} }; },
+        dispose() { p.disposed = true; if (p.onDispose) p.onDispose(); },
       };
       panels.push(p);
       return p;
@@ -206,6 +208,89 @@ test('view escapes hostile content', () => {
   assert.ok(!/"onmouseover="x/.test(html));
   assert.ok(!/<svg onload/.test(html));
   assert.match(html, /data-reveal/);
+});
+
+// ---- one tab per search ----------------------------------------------------------------------
+async function withFetch(fn, body) {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fn;
+  try { return await body(); } finally { globalThis.fetch = realFetch; }
+}
+const emptySearch = async () => new Response(JSON.stringify({ results: [], documents: [] }), { status: 200 });
+
+test('each search opens its own tab named after the question; the complexity panel is left alone', async () => {
+  await withFetch(emptySearch, async () => {
+    makeEditor('SELECT 1;\n', 'sql', 0);
+    const before = panels.length;
+    const complexityPanel = panels[0];
+    const complexityHtml = complexityPanel.webview.html;
+
+    inputAnswer = 'output clause';
+    await registered['handwrite.ask']();
+    inputAnswer = 'merge statement';
+    await registered['handwrite.ask']();
+
+    const created = panels.slice(before);
+    assert.equal(created.length, 2);
+    assert.deepEqual(created.map((p) => p.title), ['output clause', 'merge statement']);
+    assert.match(created[0].webview.html, /<h1>output clause<\/h1>/);
+    assert.match(created[1].webview.html, /<h1>merge statement<\/h1>/);
+    assert.ok(created.every((p) => p.showOptions.preserveFocus === true));
+    assert.equal(complexityPanel.webview.html, complexityHtml);   // complexity results untouched
+  });
+});
+
+test('new search tabs join the group that already holds Handwrite tabs', async () => {
+  await withFetch(emptySearch, async () => {
+    for (const p of panels) p.viewColumn = 3;                        // pretend the user dragged them
+    inputAnswer = 'window functions';
+    await registered['handwrite.ask']();
+    assert.equal(panels[panels.length - 1].showOptions.viewColumn, 3);
+  });
+});
+
+test('asking the same question again brings its tab forward instead of opening a duplicate', async () => {
+  await withFetch(emptySearch, async () => {
+    const tab = panels.find((p) => p.title === 'merge statement');
+    const before = panels.length;
+    const reveals = tab.reveals;
+    inputAnswer = '  MERGE   statement ';
+    await registered['handwrite.ask']();
+    assert.equal(panels.length, before);
+    assert.equal(tab.reveals, reveals + 1);
+  });
+});
+
+test('closing a tab while its search runs is safe, and the next search opens a fresh tab', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  await withFetch(async () => { await gate; return emptySearch(); }, async () => {
+    inputAnswer = 'cte recursion';
+    const running = registered['handwrite.ask']();
+    await new Promise((r) => setImmediate(r));
+    const tab = panels[panels.length - 1];
+    assert.equal(tab.title, 'cte recursion');
+    const searchingHtml = tab.webview.html;
+    tab.dispose();
+    release();
+    await running;                                                    // must not throw
+    assert.equal(tab.webview.html, searchingHtml);                    // a closed tab is not painted
+
+    const before = panels.length;
+    inputAnswer = 'cte recursion';
+    await registered['handwrite.ask']();
+    assert.equal(panels.length, before + 1);
+  });
+});
+
+test('tab titles are the question, trimmed and shortened when long', () => {
+  const view = require('../src/view');
+  assert.equal(view.tabTitle('  sysinfo   processes '), 'sysinfo processes');
+  const long = view.tabTitle('how do I iterate over a HashMap and sort it by value in rust');
+  assert.ok(long.length <= 40);
+  assert.ok(long.endsWith('…'));
+  assert.equal(view.tabTitle(''), 'Handwrite');
+  assert.equal(view.searchKey(' Merge  Statement'), view.searchKey('merge statement'));
 });
 
 test.after(() => { Module._load = origLoad; });

@@ -19,8 +19,10 @@ Requires VS Code 1.90 or later.
 
 | Hotkey (rebindable) | Command | What it does |
 |---|---|---|
-| `Ctrl+Alt+R` / `Cmd+Alt+R` | Handwrite: Ask the Docs | Prompts for a question, shows passages in a side panel while your cursor stays in the editor |
+| `Ctrl+Alt+R` / `Cmd+Alt+R` | Handwrite: Ask the Docs | Prompts for a question, shows passages in a new tab beside your editor while your cursor stays in the editor |
 | `Ctrl+Alt+O` / `Cmd+Alt+O` | Handwrite: Check Complexity | Analyzes your selection, or the function under the cursor, or the file |
+
+Every search opens its own tab, named after the question, so you can keep several lookups open and flip between them. New tabs join the group that already holds your Handwrite tabs. Asking the same question again brings its tab back and refreshes it. Complexity checks share one tab.
 
 If the question you type looks like a complexity question ("is this O(n²)?", "does this violate O(n)?"), Ask routes it to the analyzer for you.
 
@@ -59,6 +61,17 @@ It is a heuristic, not a proof: it cannot see data sizes, runtime types, or libr
 - Snippet extraction depends on each site's HTML. Learn and MDN-style `<pre><code>` pages work well; unusual layouts may yield fewer snippets and you will see the page link instead. Per-site tuning lives in `src/retrieval/html.js`.
 - Prose-only answers show a short context paragraph, not a generated explanation.
 - Default hotkeys may collide with your setup (especially on non-US keyboards, where `Ctrl+Alt` can be AltGr). Rebind in Keyboard Shortcuts.
+
+## Publishing to the Marketplace
+
+One-time setup (yours to do; the listing is public):
+
+1. Create a free Azure DevOps organization, then a personal access token with **All accessible organizations** and the **Marketplace: Manage** scope.
+2. Create a publisher on the Visual Studio Marketplace publisher management page.
+3. Set `publisher` in `package.json` to that publisher ID (it is `local` until then).
+4. `npx @vscode/vsce login <publisher-id>`, paste the token, then `npx @vscode/vsce publish`.
+
+Each update after that: `npx @vscode/vsce publish patch` (or `minor`). It bumps the version, tags it and publishes; installed copies update themselves. Changing the publisher changes the extension ID, so uninstall any `local.handwrite` copy and install the Marketplace one.
 
 ## Development
 

@@ -146,8 +146,22 @@ function renderComplexity(analysis, { cmp, scope, targetText }) {
   return parts.join('\n');
 }
 
+// Tab label for a search: the question itself, shortened so a row of tabs stays readable.
+// The full question is still the heading inside the tab.
+const TAB_MAX = 40;
+function tabTitle(question) {
+  const q = String(question == null ? '' : question).replace(/\s+/g, ' ').trim();
+  if (!q) return 'Handwrite';
+  return q.length <= TAB_MAX ? q : q.slice(0, TAB_MAX - 1).trimEnd() + '…';
+}
+
+// Two searches share a tab only when they are the same question, ignoring case and spacing.
+function searchKey(question) {
+  return String(question == null ? '' : question).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 function renderMessage(title, text) {
   return `<h1>${esc(title)}</h1><p>${esc(text)}</p>`;
 }
 
-module.exports = { esc, page, renderReference, renderComplexity, renderMessage };
+module.exports = { esc, page, renderReference, renderComplexity, renderMessage, tabTitle, searchKey };
