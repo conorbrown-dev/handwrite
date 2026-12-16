@@ -3,7 +3,7 @@
   "displayName": "Handwrite: Docs Quick Reference",
   "description": "Hotkey docs lookup with verbatim snippets and sources (no code generation, no autocomplete), plus a deterministic Big-O checker. Stay sharp by typing it yourself.",
   "version": "0.2.0",
-  "publisher": "local",
+  "publisher": "praxis-labs",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/conorbrown-dev/handwrite.git" },
   "bugs": { "url": "https://github.com/conorbrown-dev/handwrite/issues" },

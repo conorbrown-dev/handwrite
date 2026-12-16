@@ -68,10 +68,10 @@ One-time setup (yours to do; the listing is public):
 
 1. Create a free Azure DevOps organization, then a personal access token with **All accessible organizations** and the **Marketplace: Manage** scope.
 2. Create a publisher on the Visual Studio Marketplace publisher management page.
-3. Set `publisher` in `package.json` to that publisher ID (it is `local` until then).
+3. `publisher` in `package.json` is set to `praxis-labs`.
 4. `npx @vscode/vsce login <publisher-id>`, paste the token, then `npx @vscode/vsce publish`.
 
-Each update after that: `npx @vscode/vsce publish patch` (or `minor`). It bumps the version, tags it and publishes; installed copies update themselves. Changing the publisher changes the extension ID, so uninstall any `local.handwrite` copy and install the Marketplace one.
+Each update after that: `npx @vscode/vsce publish patch` (or `minor`). It bumps the version, tags it and publishes; installed copies update themselves. Changing the publisher changes the extension ID, so uninstall any `local.handwrite` copy (the Marketplace one is `praxis-labs.handwrite`) and install the Marketplace one.
 
 ## Development
 
